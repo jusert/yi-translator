@@ -1,0 +1,74 @@
+{
+  "sample-paper": {
+    "pages": 2,
+    "ocr_pages": 0,
+    "render_mean": 24.6,
+    "extract_mean": 2.0,
+    "ocr_mean_all": 0.0,
+    "total_mean": 26.7,
+    "total_sum": 53.3,
+    "blocks": 16,
+    "blocks_per_page": 8,
+    "render_max": 27.7
+  },
+  "2409-1398": {
+    "pages": 9,
+    "ocr_pages": 0,
+    "render_mean": 42.0,
+    "extract_mean": 172.1,
+    "ocr_mean_all": 0.0,
+    "total_mean": 214.0,
+    "total_sum": 1926.4,
+    "blocks": 101,
+    "blocks_per_page": 11.2,
+    "render_max": 62.9
+  },
+  "2609-e63f": {
+    "pages": 16,
+    "ocr_pages": 0,
+    "render_mean": 41.6,
+    "extract_mean": 77.4,
+    "ocr_mean_all": 0.0,
+    "total_mean": 119.0,
+    "total_sum": 1903.5,
+    "blocks": 324,
+    "blocks_per_page": 20.2,
+    "render_max": 66.5
+  },
+  "2207-896e": {
+    "pages": 25,
+    "ocr_pages": 2,
+    "render_mean": 43.7,
+    "extract_mean": 149.5,
+    "ocr_mean_all": 233.7,
+    "total_mean": 427.0,
+    "total_sum": 10674.4,
+    "blocks": 284,
+    "blocks_per_page": 11.4,
+    "render_max": 99.6
+  },
+  "2607-f2ea": {
+    "pages": 30,
+    "ocr_pages": 0,
+    "render_mean": 44.4,
+    "extract_mean": 286.4,
+    "ocr_mean_all": 0.0,
+    "total_mean": 330.7,
+    "total_sum": 9922.2,
+    "blocks": 541,
+    "blocks_per_page": 18.0,
+    "render_max": 207.1
+  },
+  "sample-scan": {
+    "pages": 2,
+    "ocr_pages": 2,
+    "render_mean": 39.3,
+    "extract_mean": 9.2,
+    "ocr_mean_all": 1259.9,
+    "total_mean": 1308.3,
+    "total_sum": 2616.6,
+    "blocks": 16,
+    "blocks_per_page": 8,
+    "render_max": 44.7
+  }
+}

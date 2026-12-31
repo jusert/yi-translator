@@ -1,0 +1,15 @@
+@font-face {
+  font-family: 'Summit JetBrains';
+  src: url('../fonts/JetBrainsMono-BoldItalic.ttf') format('truetype');
+  font-style: italic;
+  font-weight: 700;
+  font-display: swap;
+}
+/* Local installed font in release builds; no restricted font is redistributed. */
+@font-face {
+  font-family: 'Summit DingTalk';
+  src: local('DingTalk JinBuTi'), local('钉钉进步体');
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}

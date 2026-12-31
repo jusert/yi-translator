@@ -1,0 +1,78 @@
+name: Build and verify Yi desktop
+on:
+  workflow_dispatch:
+    inputs:
+      offline:
+        description: Bundle the standard translation model
+        type: boolean
+        default: true
+      cuda:
+        description: Bundle the Windows NVIDIA CUDA engine
+        type: boolean
+        default: true
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install locked build dependencies
+        run: python -m pip install --require-hashes -r packaging/requirements.lock.txt
+      - name: Regression tests
+        env:
+          DOC_TRANSLATOR_DATA_DIR: ${{ runner.temp }}/yi-regression
+        run: python -B -m unittest discover -s tests -v
+      - name: Prepare engines, OCR and selected model
+        shell: pwsh
+        run: |
+          $opts = @('packaging/prepare.py', '--ocr')
+          if ('${{ inputs.offline }}' -eq 'true') { $opts += '--model' }
+          if ($IsWindows) {
+            $opts += '--webview'
+            if ('${{ inputs.cuda }}' -eq 'true') { $opts += '--cuda' }
+          }
+          python @opts
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Ensure Windows installer compiler
+        if: runner.os == 'Windows'
+        run: choco upgrade innosetup --no-progress -y
+      - name: Build directory bundle and installer
+        shell: pwsh
+        run: |
+          $opts = @('packaging/build.py')
+          if ('${{ inputs.offline }}' -eq 'true') { $opts += '--offline' }
+          if ($IsWindows) { $opts += '--installer' }
+          python @opts
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Frozen CLI, PDF and OCR checks
+        shell: pwsh
+        run: |
+          $exe = if ($IsWindows) { './dist/Yi/yi.exe' } else { './dist/Yi/yi' }
+          $env:DOC_TRANSLATOR_DATA_DIR = Join-Path '${{ runner.temp }}' 'yi-frozen-check'
+          & $exe self-test --pdf samples/sample-paper.pdf --scan samples/sample-scan.pdf --out (Join-Path '${{ runner.temp }}' 'yi-pages')
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python packaging/smoke.py --exe $exe --pdf samples/sample-paper.pdf
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Native Windows desktop window check
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:DOC_TRANSLATOR_DATA_DIR = Join-Path '${{ runner.temp }}' 'yi-gui-check'
+          $env:YI_WARM = '0'
+          $process = Start-Process './dist/Yi/YiLauncher.exe' -ArgumentList @('desktop','--smoke-gui') -Wait -PassThru
+          if ($process.ExitCode -ne 0) {
+            Get-Content (Join-Path $env:DOC_TRANSLATOR_DATA_DIR 'logs/desktop.log') -ErrorAction SilentlyContinue
+            exit $process.ExitCode
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Yi-${{ matrix.os }}
+          path: |
+            dist/installer/*.exe
+            dist/*.tar.gz

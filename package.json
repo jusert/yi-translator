@@ -1,0 +1,12 @@
+{
+  "name": "yi-translator",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "ui:sync": "node scripts/sync-p-ui.mjs"
+  },
+  "devDependencies": {
+    "summit-design-system": "0.2.1"
+  }
+}

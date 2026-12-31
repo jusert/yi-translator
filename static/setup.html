@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>译阅 · 模型与设置</title>
+<link rel="icon" type="image/svg+xml" href="/static/brand/favicon.svg">
+<script>try{if(localStorage.getItem('yi_theme')==='light')document.documentElement.dataset.theme='light';}catch(e){}</script>
+<link rel="stylesheet" href="/static/summit/theme/tokens.css?v=__ASSET_VER__">
+<link rel="stylesheet" href="/static/summit/theme/light.css?v=__ASSET_VER__">
+<link rel="stylesheet" href="/static/summit/theme/fonts.css?v=__ASSET_VER__">
+<link rel="stylesheet" href="/static/summit/theme/primitives.css?v=__ASSET_VER__">
+<style>
+  [hidden] { display: none !important; }
+  body { min-height: 100vh; }
+  .setup-header {
+    height: var(--s-header-height);
+    padding: 0 28px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    border-bottom: 1px solid var(--s-border);
+    background: var(--s-bg);
+  }
+  .setup-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--s-text);
+    text-decoration: none;
+  }
+  .setup-brand-mark {
+    width: 32px;
+    height: 32px;
+    border-radius: var(--s-radius-sm);
+    border: 1px solid var(--s-border);
+    background: var(--s-surface);
+    display: grid;
+    place-items: center;
+    padding: 4px;
+  }
+  .setup-brand-mark img { display: block; width: 22px; height: 22px; }
+  .setup-brand-title { font-weight: 600; font-size: var(--s-text-base); }
+  .setup-header-actions { display: flex; align-items: center; gap: 10px; }
+  .setup-main { max-width: 780px; margin: 44px auto 72px; padding: 0 24px; }
+  .setup-eyebrow {
+    font: 400 10px/1.5 var(--s-font-mono);
+    letter-spacing: 1.5px;
+    color: var(--s-muted);
+    margin-bottom: 10px;
+  }
+  .setup-main h1 {
+    font-size: clamp(26px, 3.5vw, 34px);
+    font-style: normal;
+    font-synthesis: none;
+    margin: 0 0 8px;
+    color: var(--s-text);
+  }
+  .setup-lead { color: var(--s-secondary); font-size: var(--s-text-md); margin: 0 0 24px; }
+  .setup-card {
+    margin-top: 18px;
+    padding: 24px;
+    background: var(--s-surface);
+    border: 1px solid var(--s-border);
+    border-radius: var(--s-radius-md);
+  }
+  .setup-card h2 {
+    font-size: var(--s-text-lg);
+    font-style: normal;
+    font-synthesis: none;
+    margin: 0 0 8px;
+    color: var(--s-text);
+  }
+  .setup-card p { color: var(--s-secondary); margin: 0; font-size: var(--s-text-sm); line-height: 1.7; }
+  .setup-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; align-items: center; }
+  .setup-progress {
+    width: 100%;
+    height: 8px;
+    margin-top: 16px;
+    appearance: none;
+    border: 1px solid var(--s-border);
+    border-radius: 1px;
+    background: var(--s-bg);
+    overflow: hidden;
+  }
+  .setup-progress::-webkit-progress-bar { background: var(--s-bg); }
+  .setup-progress::-webkit-progress-value { background: var(--s-accent); }
+  .setup-progress::-moz-progress-bar { background: var(--s-accent); }
+  #error {
+    color: var(--s-danger);
+    white-space: pre-wrap;
+    margin-top: 12px;
+    font-family: var(--s-font-mono);
+    font-size: var(--s-text-xs);
+  }
+  #error:empty { display: none; }
+  #qualityStatus { margin-top: 10px; color: var(--s-muted); font-size: var(--s-text-xs); }
+  #qualityStatus:empty { display: none; }
+  .setup-status-row { margin-bottom: 12px; }
+  @media (max-width: 600px) {
+    .setup-header { padding: 0 16px; }
+    .setup-main { margin: 28px auto 48px; padding: 0 16px; }
+    .setup-card { padding: 18px; }
+  }
+</style>
+</head>
+<body>
+<header class="setup-header">
+  <a class="setup-brand" href="/">
+    <span class="setup-brand-mark">
+      <img src="/static/brand/yi-mark.svg" alt="" width="22" height="22">
+    </span>
+    <span class="setup-brand-title">译阅 · 模型与设置</span>
+  </a>
+  <div class="setup-header-actions">
+    <a class="s-button s-button--ghost s-button--sm" href="/">返回阅读器</a>
+    <button class="s-button s-button--sm" id="themeToggleBtn" type="button" aria-pressed="false">浅色</button>
+  </div>
+</header>
+<main class="setup-main">
+  <div class="setup-eyebrow">LOCAL MODELS · SETUP</div>
+  <h1>模型与运行准备</h1>
+  <p class="setup-lead">在本机离线阅读与翻译 PDF 文档，所有模型与缓存均保留在这台电脑上。</p>
+
+  <section class="setup-card">
+    <div class="setup-status-row">
+      <span class="s-status s-status--idle" id="statusBadge"><span class="s-status-dot"></span><span id="statusLabel">检查中</span></span>
+    </div>
+    <h2 id="title">正在检查准备状态…</h2>
+    <p id="message">请稍候。</p>
+    <div class="setup-actions" id="actions" hidden>
+      <button class="s-button s-button--primary" id="download" type="button">准备标准翻译模型</button>
+      <button class="s-button" id="import" type="button">选择已有模型</button>
+    </div>
+    <progress class="setup-progress" id="progress" hidden></progress>
+    <p id="error"></p>
+    <div class="setup-actions" id="startWrap" hidden>
+      <a id="start" class="s-button s-button--primary" href="/">打开文档</a>
+    </div>
+  </section>
+
+  <section class="setup-card">
+    <h2>高质量模型（可选）</h2>
+    <p>高质量翻译模型可按需安装。下载支持断点续传，模型准备好后可完全离线使用。</p>
+    <div class="setup-actions">
+      <button class="s-button" id="quality" type="button">安装高质量模型</button>
+    </div>
+    <p id="qualityStatus"></p>
+  </section>
+</main>
+<script>
+const $=id=>document.getElementById(id);let stopped=false;
+const themeBtn=$('themeToggleBtn');
+function applyTheme(mode){
+  const light=mode==='light';
+  if(light)document.documentElement.dataset.theme='light';
+  else delete document.documentElement.dataset.theme;
+  try{localStorage.setItem('yi_theme',light?'light':'forest');}catch(e){}
+  if(themeBtn){themeBtn.textContent=light?'深色':'浅色';themeBtn.setAttribute('aria-pressed',light?'true':'false');}
+}
+applyTheme((()=>{try{return localStorage.getItem('yi_theme');}catch(e){return 'forest';}})()==='light'?'light':'forest');
+if(themeBtn)themeBtn.onclick=()=>applyTheme(document.documentElement.dataset.theme==='light'?'forest':'light');
+
+async function refresh(){try{const r=await fetch('/api/models/setup');if(!r.ok)throw Error('服务暂未就绪');const data=await r.json();const modes=data.models.modes||data.models;const entries=Array.isArray(modes)?modes:Object.values(modes);const fast=entries.find(m=>m.id==='fast'||m.mode==='fast')||data.models.fast;const available=fast&&fast.available;
+const task=data.downloads.fast;const downloading=task&&task.status==='downloading';
+$('title').textContent=available?'准备就绪':'准备你的翻译模型';
+$('message').textContent=available?'可以打开 PDF 开始阅读和翻译。':'首次使用需要准备标准模型，也可以选择已有的 GGUF 文件。';
+$('statusBadge').className='s-status '+(available?'':(downloading?'s-status--warning':'s-status--idle'));
+$('statusLabel').textContent=available?'模型就绪':(downloading?'下载中':'待准备');
+$('startWrap').hidden=!available;
+$('actions').hidden=!!available;
+$('error').textContent=task&&task.error||'';
+$('download').disabled=!!downloading;
+$('import').disabled=!!downloading;
+$('progress').hidden=!downloading;
+if(downloading){$('progress').max=task.total;$('progress').value=task.received;$('message').textContent='正在下载模型 '+(task.received/1048576).toFixed(0)+' / '+(task.total/1048576).toFixed(0)+' MB';}
+const q=data.downloads.quality;$('quality').disabled=q&&q.status==='downloading';$('qualityStatus').textContent=q?(q.error||({downloading:'正在准备高质量模型…',installed:'高质量模型已安装'}[q.status]||'')):'';
+}catch(e){$('message').textContent='正在连接服务…';$('statusBadge').className='s-status s-status--warning';$('statusLabel').textContent='连接中';}if(!stopped)setTimeout(refresh,1000);}
+$('download').onclick=async()=>{await fetch('/api/models/fast/install',{method:'POST'});refresh();};
+$('quality').onclick=async()=>{await fetch('/api/models/quality/install',{method:'POST'});refresh();};
+$('import').onclick=async()=>{try{if(!window.pywebview)throw Error('请使用译阅桌面窗口选择本机模型。');const model=await window.pywebview.api.select_model();if(model){const r=await fetch('/api/models/reload',{method:'POST'});const state=await r.json();if(!state.applied)throw Error('模型已保存，请等待当前任务完成后重新打开软件。');await refresh();}}catch(e){$('error').textContent=e.message;}};
+window.addEventListener('beforeunload',()=>{stopped=true;});refresh();
+</script>
+</body>
+</html>

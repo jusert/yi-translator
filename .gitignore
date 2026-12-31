@@ -1,0 +1,44 @@
+# Local runtime data, user config, and caches
+data/
+user-data/
+runtimes/
+models/
+config.json
+
+# Python environments and caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+
+# Build and packaging outputs
+dist/
+build/
+build-assets/
+
+# Model weights and partial downloads
+*.gguf
+*.ggml
+*.onnx
+*.part
+
+# Node dependencies
+node_modules/
+
+# Logs, locks, and local SQLite state
+*.log
+!benchmark/live_gpu.log
+*.lock
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+
+# Editor / OS artifacts
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp

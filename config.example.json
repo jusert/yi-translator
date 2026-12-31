@@ -1,0 +1,12 @@
+{
+  "device": "auto",
+  "parallel": 2,
+  "in_job": 2,
+  "server_slots": 2,
+  "max_inflight_requests": 2,
+  "parse_workers": 1,
+  "llama_threads": 4,
+  "engine": "auto",
+  "ctx": null,
+  "models": {}
+}

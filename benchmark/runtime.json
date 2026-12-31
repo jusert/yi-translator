@@ -1,0 +1,13 @@
+{
+  "type": "mock scheduling benchmark",
+  "baseline": {
+    "requests": 32,
+    "backend_calls": 32,
+    "seconds": 0.3231
+  },
+  "shared_runtime": {
+    "requests": 32,
+    "backend_calls": 4,
+    "seconds": 0.0415
+  }
+}

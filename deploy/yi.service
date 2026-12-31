@@ -1,0 +1,28 @@
+# 可选：把「译阅」注册为 systemd 用户服务（开机自启 / 崩溃自动拉起）
+#
+#   mkdir -p ~/.config/systemd/user
+#   cp deploy/yi.service ~/.config/systemd/user/yi.service
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now yi.service
+#   systemctl --user status yi.service
+#   loginctl enable-linger "$USER"   # 未登录时也保持运行（可选）
+#
+# 日志查看： journalctl --user -u yi.service -f
+[Unit]
+Description=YiYue local document translator (FastAPI + llama.cpp)
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/path/to/yi
+Environment=HOST=127.0.0.1
+Environment=PORT=8000
+ExecStart=/path/to/yi/scripts/start.sh
+Restart=on-failure
+RestartSec=4
+# 退出时优雅停止子进程（llama-server），避免残留占用显存/端口
+KillMode=mixed
+TimeoutStopSec=20
+
+[Install]
+WantedBy=default.target

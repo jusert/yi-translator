@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "models": {
+    "fast": {
+      "id": "hy-mt3-1.8b-q8",
+      "filename": "Hy-MT3-1.8B-Q8_0.gguf",
+      "subdir": "translation/hy-mt3-1.8b",
+      "bytes": 1908528448,
+      "sha256": "03e246991a57d31fe01ac203331e032eabd327ffd0098e570411b811f6119af8",
+      "url": "https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF/resolve/main/Hy-MT3-1.8B-Q8_0.gguf",
+      "mirrors": {
+        "modelscope": "https://modelscope.cn/models/Tencent-Hunyuan/Hy-MT3-1.8B-GGUF/resolve/master/Hy-MT3-1.8B-Q8_0.gguf",
+        "hf-mirror": "https://hf-mirror.com/tencent/Hy-MT3-1.8B-GGUF/resolve/main/Hy-MT3-1.8B-Q8_0.gguf"
+      }
+    },
+    "quality": {
+      "id": "hy-mt3-7b-q4",
+      "filename": "Hy-MT3-7B-Q4_K_M.gguf",
+      "subdir": "translation/hy-mt3-7b",
+      "bytes": 5145531232,
+      "sha256": "e08a5098918c6615e1a84fbe714637237bfdc832e17761bdde4bb65878eb17c9",
+      "url": "https://huggingface.co/tencent/Hy-MT3-7B-GGUF/resolve/main/Hy-MT3-7B-Q4_K_M.gguf",
+      "mirrors": {
+        "modelscope": "https://modelscope.cn/models/Tencent-Hunyuan/Hy-MT3-7B-GGUF/resolve/master/Hy-MT3-7B-Q4_K_M.gguf",
+        "hf-mirror": "https://hf-mirror.com/tencent/Hy-MT3-7B-GGUF/resolve/main/Hy-MT3-7B-Q4_K_M.gguf"
+      }
+    }
+  }
+}

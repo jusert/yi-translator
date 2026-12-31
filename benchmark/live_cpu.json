@@ -1,0 +1,10 @@
+{
+  "ok": true,
+  "requested_device": "cpu",
+  "actual_gpu": false,
+  "warm_seconds": 1.081,
+  "four_identical_requests_seconds": 0.802,
+  "backend_calls": 1,
+  "translation": "该实验在同一数据集上比较了两种方法。",
+  "cache_reused": true
+}

@@ -1,0 +1,14 @@
+{
+  "cold_first": 2123.1,
+  "短(作者行)": 892.4,
+  "中(摘要句)": 1408.8,
+  "长(正文段)": 2335.5,
+  "batch1": 1.45,
+  "batch1_perblock": 1453.2,
+  "batch2": 1.73,
+  "batch2_perblock": 865.3,
+  "batch4": 2.99,
+  "batch4_perblock": 748.0,
+  "batch8": 6.01,
+  "batch8_perblock": 751.8
+}

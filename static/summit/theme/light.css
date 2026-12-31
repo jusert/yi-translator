@@ -1,0 +1,21 @@
+/* Optional Summit light mode. Import after tokens.css. */
+:root[data-theme='light'],
+[data-summit-theme='light'] {
+  color-scheme: light;
+  --s-bg: #f1faf4;
+  --s-surface: #ffffff;
+  --s-surface-raised: #e5f2e9;
+  --s-surface-hover: #d9eddf;
+  --s-border: #c4d9cc;
+  --s-control-border: #64836f;
+  --s-accent: #08783d;
+  --s-accent-hover: #066432;
+  --s-accent-subtle: #d9eddf;
+  --s-text: #102b1d;
+  --s-secondary: #315d43;
+  --s-muted: #526e5c;
+  --s-on-accent: #ffffff;
+  --s-warning: #7c5510;
+  --s-danger: #a83830;
+  --s-info: #285f78;
+}
