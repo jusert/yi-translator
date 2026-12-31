@@ -8,5 +8,6 @@
   "llama_threads": 4,
   "engine": "auto",
   "ctx": null,
+  "model_dir": "models",
   "models": {}
 }

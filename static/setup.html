@@ -98,6 +98,34 @@
   #qualityStatus { margin-top: 10px; color: var(--s-muted); font-size: var(--s-text-xs); }
   #qualityStatus:empty { display: none; }
   .setup-status-row { margin-bottom: 12px; }
+  .model-list { display: grid; gap: 10px; margin-top: 14px; }
+  .model-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 14px;
+    border: 1px solid var(--s-border);
+    border-radius: var(--s-radius-sm);
+    background: var(--s-bg);
+  }
+  .model-row-info { min-width: 0; }
+  .model-row-name { font-size: var(--s-text-sm); font-weight: 600; color: var(--s-text); }
+  .model-row-meta {
+    margin-top: 3px;
+    font-family: var(--s-font-mono);
+    font-size: 11px;
+    color: var(--s-muted);
+    word-break: break-all;
+  }
+  .setup-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 8px;
+  }
+  .setup-card-head h2 { margin: 0; }
   @media (max-width: 600px) {
     .setup-header { padding: 0 16px; }
     .setup-main { margin: 28px auto 48px; padding: 0 16px; }
@@ -148,6 +176,15 @@
     </div>
     <p id="qualityStatus"></p>
   </section>
+
+  <section class="setup-card">
+    <div class="setup-card-head">
+      <h2>本地已发现模型（支持热插拔）</h2>
+      <button class="s-button s-button--sm" id="reloadModels" type="button">重新扫描</button>
+    </div>
+    <p>将任意兼容 <code>llama.cpp</code> 的 <code>.gguf</code> 对话模型放入 <code>models/</code> 目录后点击「重新扫描」，即可在首页直接选择，无需修改代码或重启服务。</p>
+    <div class="model-list" id="modelList"></div>
+  </section>
 </main>
 <script>
 const $=id=>document.getElementById(id);let stopped=false;
@@ -176,7 +213,33 @@ $('import').disabled=!!downloading;
 $('progress').hidden=!downloading;
 if(downloading){$('progress').max=task.total;$('progress').value=task.received;$('message').textContent='正在下载模型 '+(task.received/1048576).toFixed(0)+' / '+(task.total/1048576).toFixed(0)+' MB';}
 const q=data.downloads.quality;$('quality').disabled=q&&q.status==='downloading';$('qualityStatus').textContent=q?(q.error||({downloading:'正在准备高质量模型…',installed:'高质量模型已安装'}[q.status]||'')):'';
+renderModelList(Array.isArray(modes)?modes:[]);
 }catch(e){$('message').textContent='正在连接服务…';$('statusBadge').className='s-status s-status--warning';$('statusLabel').textContent='连接中';}if(!stopped)setTimeout(refresh,1000);}
+const SOURCE_LABEL={builtin:'默认',config:'配置',auto:'自动发现'};
+function renderModelList(modes){
+  const host=$('modelList');if(!host)return;host.innerHTML='';
+  if(!modes.length){const p=document.createElement('p');p.textContent='暂未发现模型';host.appendChild(p);return;}
+  for(const m of modes){
+    const row=document.createElement('div');row.className='model-row';
+    const info=document.createElement('div');info.className='model-row-info';
+    const name=document.createElement('div');name.className='model-row-name';name.textContent=m.label||m.id;
+    const meta=document.createElement('div');meta.className='model-row-meta';
+    const src=SOURCE_LABEL[m.source]||'本地';
+    meta.textContent=`ID: ${m.id} · ${src}`+(m.size_gb?` · ${m.size_gb}GB`:'');
+    info.append(name,meta);
+    const st=document.createElement('span');
+    st.className='s-status '+(m.available?'':'s-status--idle');
+    const dot=document.createElement('span');dot.className='s-status-dot';
+    const lbl=document.createElement('span');lbl.textContent=m.available?'可用':'未下载';
+    st.append(dot,lbl);
+    row.append(info,st);host.appendChild(row);
+  }
+}
+$('reloadModels').onclick=async()=>{
+  const btn=$('reloadModels');btn.disabled=true;
+  try{await fetch('/api/models/reload',{method:'POST'});await refresh();}
+  finally{btn.disabled=false;}
+};
 $('download').onclick=async()=>{await fetch('/api/models/fast/install',{method:'POST'});refresh();};
 $('quality').onclick=async()=>{await fetch('/api/models/quality/install',{method:'POST'});refresh();};
 $('import').onclick=async()=>{try{if(!window.pywebview)throw Error('请使用译阅桌面窗口选择本机模型。');const model=await window.pywebview.api.select_model();if(model){const r=await fetch('/api/models/reload',{method:'POST'});const state=await r.json();if(!state.applied)throw Error('模型已保存，请等待当前任务完成后重新打开软件。');await refresh();}}catch(e){$('error').textContent=e.message;}};

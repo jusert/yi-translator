@@ -615,7 +615,7 @@ class JobManager:
         Caller must hold ``self._model_lock``.
         """
         if not llm.mode_exists(mode):
-            raise JobActionError(400, f"未知模型档位：{mode}（可选 {' / '.join(llm.MODEL_MODES)}）")
+            raise JobActionError(400, f"未知模型档位：{mode}（可选 {' / '.join(llm.model_modes())}）")
         if not llm.model_available(mode):
             raise JobActionError(409, llm.mode_missing_message(mode))
         if llm.active_mode() == mode:

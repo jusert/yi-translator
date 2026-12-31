@@ -82,7 +82,7 @@
       'glossarySave', 'jobList', 'engineDot', 'engineText', 'docTitle', 'docMeta', 'progressText',
       'progressBar', 'banner', 'dropOverlay', 'toast', 'brandLink', 'main',
       'pauseBtn', 'archiveBtn', 'deleteBtn', 'workerInfo',
-      'modelSelect', 'modelChip', 'fontDown', 'fontUp', 'layoutToggleBtn', 'origToggleBtn', 'searchInput', 'searchCount',
+      'modelSelect', 'refreshModelsBtn', 'modelChip', 'fontDown', 'fontUp', 'layoutToggleBtn', 'origToggleBtn', 'searchInput', 'searchCount',
       'searchNext', 'archiveMenuBtn', 'archiveMenu',
       'translatePanel', 'confirmKicker', 'confirmTitle', 'confirmDesc', 'confirmSummary',
       'confirmTargetSelect', 'confirmLangNote',
@@ -106,8 +106,8 @@
       localStorage.setItem('yi_target', els.targetSelect.value);
     });
     const savedDefaultModel = localStorage.getItem('yi_default_model');
-    if (savedDefaultModel === 'fast' || savedDefaultModel === 'quality') {
-      state.defaultModel = savedDefaultModel;
+    if (savedDefaultModel && savedDefaultModel.trim()) {
+      state.defaultModel = savedDefaultModel.trim();
     }
 
     els.openBtn.addEventListener('click', () => els.fileInput.click());
@@ -156,10 +156,28 @@
     // Empty-state select = preferred default for the confirm step (no server switch here;
     // the actual per-document choice happens after background parsing and may auto-switch).
     els.modelSelect.addEventListener('change', () => {
-      state.defaultModel = els.modelSelect.value === 'quality' ? 'quality' : 'fast';
+      state.defaultModel = els.modelSelect.value || 'fast';
       try { localStorage.setItem('yi_default_model', state.defaultModel); } catch (e) { /* ignore */ }
       updateModelUI();
     });
+    if (els.refreshModelsBtn) {
+      els.refreshModelsBtn.addEventListener('click', async () => {
+        els.refreshModelsBtn.disabled = true;
+        try {
+          const r = await fetch('/api/models/reload', { method: 'POST' });
+          if (!r.ok) throw new Error('刷新失败');
+          const data = await r.json();
+          await refreshMeta();
+          const modes = (data.models && data.models.modes) || (state.modelModes && state.modelModes.modes) || [];
+          const avail = modes.filter((m) => m.available).length;
+          toast(`已刷新本地模型：当前可用 ${avail} 个`, 2400);
+        } catch (err) {
+          toast(err.message || '刷新模型失败', 3000);
+        } finally {
+          els.refreshModelsBtn.disabled = false;
+        }
+      });
+    }
     els.startTranslateBtn.addEventListener('click', startTranslate);
     if (els.confirmTargetSelect) els.confirmTargetSelect.addEventListener('change', onConfirmLangChange);
     if (els.retranslateTargetSelect) els.retranslateTargetSelect.addEventListener('change', updateRetranslateHint);
@@ -341,23 +359,30 @@
     const info = state.modelModes;
     if (!info) return;
     const modes = info.modes || [];
+    els.modelSelect.innerHTML = '';
     for (const mode of modes) {
-      const opt = Array.from(els.modelSelect.options).find((o) => o.value === mode.id);
-      if (!opt) continue;
+      const opt = document.createElement('option');
+      opt.value = mode.id;
       opt.textContent = mode.label + (mode.available ? '' : '（未下载）');
       opt.disabled = !mode.available;
+      els.modelSelect.appendChild(opt);
     }
-    // Preferred default for the confirm step; fall back to fast / loaded model when unavailable.
+    // Preferred default for the confirm step; fall back to fast / loaded / first available model.
     let pref = state.defaultModel;
-    if (!modeAvailable(pref)) pref = modeAvailable('fast') ? 'fast' : (modeAvailable(info.active) ? info.active : 'fast');
+    if (!modeAvailable(pref)) {
+      if (modeAvailable('fast')) pref = 'fast';
+      else if (modeAvailable(info.active)) pref = info.active;
+      else {
+        const first = modes.find((m) => m.available);
+        pref = first ? first.id : 'fast';
+      }
+    }
     state.defaultModel = pref;
     els.modelSelect.value = pref;
     const activeShort = info.active_short || modeShort(info.active);
     els.modelChip.textContent = '默认 ' + modeShort(pref);
-    const q = modes.find((m) => m.id === 'quality');
-    els.modelChip.title = q && q.available
-      ? `默认翻译模型：${modeShort(pref)}；当前引擎已加载：${activeShort}；高质量模型已就绪（${q.size_gb || '?'}GB）`
-      : `默认翻译模型：${modeShort(pref)}；当前引擎已加载：${activeShort}；高质量模型未下载，运行 ./download_model.sh 后可选`;
+    const availCount = modes.filter((m) => m.available).length;
+    els.modelChip.title = `默认翻译模型：${modeShort(pref)}；当前引擎已加载：${activeShort}；本地可用模型 ${availCount} 个（支持在 models/ 目录热插拔 GGUF）`;
   }
 
   // ------------------------------------------------- confirm step (model choice)
@@ -395,18 +420,28 @@
       nm.textContent = m.label;
       const tag = document.createElement('span');
       tag.className = 'mo-tag';
-      tag.textContent = m.id === 'fast'
-        ? '默认 · 快'
-        : (m.available ? `高质量 · ${m.size_gb}GB` : '未下载');
+      if (m.id === 'fast') {
+        tag.textContent = m.available ? '默认 · 快' : '未下载';
+      } else if (m.id === 'quality') {
+        tag.textContent = m.available ? `高质量 · ${m.size_gb}GB` : '未下载';
+      } else if (m.source === 'config') {
+        tag.textContent = m.available ? `自定义 · ${m.size_gb}GB` : '缺失';
+      } else {
+        tag.textContent = m.available ? `自动发现 · ${m.size_gb}GB` : '缺失';
+      }
       head.append(nm, tag);
       const sub = document.createElement('span');
       sub.className = 'mo-sub';
-      if (m.id === 'fast') {
+      if (m.description) {
+        sub.textContent = m.available ? m.description : (m.download_hint ? `尚未下载：运行 ${m.download_hint}` : m.description);
+      } else if (m.id === 'fast') {
         sub.textContent = 'Hy-MT3 1.8B · 显存占用小、速度快，适合大多数文献';
-      } else if (m.available) {
+      } else if (m.id === 'quality' && m.available) {
         sub.textContent = 'Hy-MT3 7B · 译文更准确，占用约 5.2GB 显存/内存，速度较慢';
+      } else if (m.id === 'quality') {
+        sub.textContent = `尚未下载：在项目目录运行 ${m.download_hint || './scripts/yi model install quality'}（约 5.2GB）`;
       } else {
-        sub.textContent = `尚未下载：在项目目录运行 ${m.download_hint || './download_model.sh'}（约 5.2GB）`;
+        sub.textContent = `${m.model} · 本地 GGUF 模型`;
       }
       body.append(head, sub);
       label.append(input, body);

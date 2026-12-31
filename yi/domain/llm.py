@@ -81,7 +81,7 @@ PARSE_WORKERS = max(1, _cfg_int("parse_workers", default=1))
 LLAMA_THREADS = _env_int("LLAMA_THREADS", _cfg_int("llama_threads", default=8))
 LLAMA_CTX = 4096  # recalculated per model mode in _apply_mode()
 
-_MODEL_SPECS: dict[str, dict] = {
+_BUILTIN_SPECS: dict[str, dict] = {
     "fast": {
         "label": "标准 · Hy-MT3 1.8B",
         "short": "Hy-MT3 1.8B",
@@ -91,6 +91,7 @@ _MODEL_SPECS: dict[str, dict] = {
         "pattern": "Hy-MT3-1.8B-*.gguf",
         "candidates": [],
         "max_ctx": 8192,
+        "description": "Hy-MT3 1.8B · 显存占用小、速度快，适合大多数文献",
     },
     "quality": {
         "label": "高质量 · Hy-MT3 7B",
@@ -101,27 +102,48 @@ _MODEL_SPECS: dict[str, dict] = {
         "pattern": "Hy-MT3-7B-*.gguf",
         "candidates": [],
         "max_ctx": 8192,
+        "description": "Hy-MT3 7B · 译文更准确，占用约 5.2GB 显存/内存，速度较慢",
     },
 }
 
 
-def _resolve_model_path(mode: str) -> str:
-    spec = _MODEL_SPECS.get(mode) or _MODEL_SPECS["fast"]
+def _slugify_model_id(name: str, used: set[str]) -> str:
+    slug = re.sub(r"[^a-z0-9._-]+", "-", (name or "").lower()).strip(".-_")
+    if not slug:
+        slug = "custom-model"
+    base = slug[:56]
+    candidate = base
+    n = 2
+    while candidate in used:
+        candidate = f"{base}-{n}"
+        n += 1
+    return candidate
+
+
+def _resolve_cfg_model_path(raw_path: str) -> Path:
+    raw = Path(raw_path).expanduser()
+    if raw.is_absolute():
+        return raw
+    for base in (model_root(), APP_ROOT):
+        candidate = (base / raw).resolve()
+        if candidate.is_file():
+            return candidate
+    return (model_root() / raw).resolve()
+
+
+def _resolve_builtin_path(mode: str) -> str:
+    spec = _BUILTIN_SPECS[mode]
     env = os.environ.get(spec["env"])
     if env:
         return env
     cfgp = _cfg("models", spec["cfg"])
+    if isinstance(cfgp, dict):
+        cfgp = cfgp.get("path")
     if isinstance(cfgp, str) and cfgp.strip():
-        raw = Path(cfgp).expanduser()
-        if raw.is_absolute():
-            # A config copied from another machine may keep stale absolute paths; fall back to local/bundled locations.
-            if raw.is_file():
-                return str(raw)
-        else:
-            for base in (model_root(), APP_ROOT):
-                candidate = (base / raw).resolve()
-                if candidate.is_file():
-                    return str(candidate)
+        resolved = _resolve_cfg_model_path(cfgp.strip())
+        # A config copied from another machine may keep stale absolute paths; fall back to local/bundled locations.
+        if resolved.is_file():
+            return str(resolved)
     packaged = sorted((model_root() / spec["dir"]).glob(spec["pattern"]))
     if packaged:
         return str(packaged[0])
@@ -129,6 +151,110 @@ def _resolve_model_path(mode: str) -> str:
         if Path(c).exists():
             return c
     return str(model_root() / spec["dir"] / ("Hy-MT3-1.8B-Q8_0.gguf" if mode == "fast" else "Hy-MT3-7B-Q4_K_M.gguf"))
+
+
+def _all_model_specs() -> dict[str, dict]:
+    specs: dict[str, dict] = {}
+    seen_paths: set[Path] = set()
+
+    for mid, base in _BUILTIN_SPECS.items():
+        path = _resolve_builtin_path(mid)
+        p = Path(path)
+        spec = dict(base)
+        spec["path"] = path
+        spec["source"] = "builtin"
+        spec["custom"] = False
+        spec["strip_think"] = True
+        if p.is_file():
+            try:
+                seen_paths.add(p.resolve())
+            except OSError:
+                pass
+            if "hy-mt" not in p.stem.lower():
+                prefix = "标准" if mid == "fast" else "高质量"
+                spec["label"] = f"{prefix} · {p.stem}"
+                spec["short"] = p.stem[:28]
+                spec["description"] = f"{p.stem} · 本地 GGUF 模型"
+        specs[mid] = spec
+
+    cfg_models = _cfg("models")
+    if isinstance(cfg_models, dict):
+        for mid, raw_entry in cfg_models.items():
+            if mid in _BUILTIN_SPECS:
+                continue
+            mid_s = str(mid).strip()
+            if not mid_s:
+                continue
+            if isinstance(raw_entry, str):
+                raw_path = raw_entry.strip()
+                meta: dict = {}
+            elif isinstance(raw_entry, dict):
+                raw_path = str(raw_entry.get("path") or "").strip()
+                meta = raw_entry
+            else:
+                continue
+            if not raw_path:
+                continue
+            p = _resolve_cfg_model_path(raw_path)
+            if p.is_file():
+                try:
+                    seen_paths.add(p.resolve())
+                except OSError:
+                    pass
+            try:
+                max_ctx = max(512, int(meta.get("max_ctx") or 8192))
+            except (TypeError, ValueError):
+                max_ctx = 8192
+            specs[mid_s] = {
+                "label": str(meta.get("label") or p.stem),
+                "short": str(meta.get("short") or p.stem[:28]),
+                "path": str(p),
+                "max_ctx": max_ctx,
+                "strip_think": bool(meta.get("strip_think", True)),
+                "description": str(meta.get("description") or f"{p.stem} · 配置注册的本地 GGUF 模型"),
+                "source": "config",
+                "custom": True,
+            }
+
+    root = model_root()
+    if root.is_dir():
+        try:
+            found = sorted(
+                (p for p in root.rglob("*.gguf") if p.is_file()),
+                key=lambda x: str(x.relative_to(root)),
+            )
+        except OSError:
+            found = []
+        for p in found:
+            try:
+                rp = p.resolve()
+            except OSError:
+                continue
+            if rp in seen_paths:
+                continue
+            seen_paths.add(rp)
+            mid = _slugify_model_id(p.stem, set(specs.keys()))
+            specs[mid] = {
+                "label": p.stem,
+                "short": p.stem[:28],
+                "path": str(rp),
+                "max_ctx": 8192,
+                "strip_think": True,
+                "description": "本地热插拔 GGUF 模型",
+                "source": "auto",
+                "custom": True,
+            }
+
+    return specs
+
+
+def _resolve_model_path(mode: str) -> str:
+    if mode in _BUILTIN_SPECS:
+        return _resolve_builtin_path(mode)
+    specs = _all_model_specs()
+    if mode in specs:
+        return specs[mode]["path"]
+    return _resolve_builtin_path("fast")
 
 
 SETTINGS_PATH = DATA / "settings.json"
@@ -153,7 +279,7 @@ def _write_settings(data: dict) -> None:
 
 def _initial_mode() -> str:
     mode = _read_settings().get("mode")
-    if mode in _MODEL_SPECS and Path(_resolve_model_path(mode)).exists():
+    if mode and mode in _all_model_specs() and Path(_resolve_model_path(mode)).exists():
         return mode
     return "fast"
 
@@ -167,21 +293,25 @@ def _ctx_for_mode(mode: str) -> int:
             pass
     cfgc = _cfg_int("ctx", default=0)
     raw = cfgc if cfgc > 0 else max(4096, 3072 * LLAMA_PARALLEL)
-    return min(raw, int(_MODEL_SPECS[mode]["max_ctx"]))
+    spec = _all_model_specs().get(mode) or _BUILTIN_SPECS["fast"]
+    return min(raw, int(spec.get("max_ctx") or 8192))
 
 
 ACTIVE_MODE = "fast"
 MODEL_PATH = ""
 MODEL_ID = ""
 _slot_ctx = 0
+MODEL_MODES: tuple[str, ...] = tuple(_BUILTIN_SPECS.keys())
 
 
 def _apply_mode(mode: str) -> None:
-    global ACTIVE_MODE, MODEL_PATH, MODEL_ID, LLAMA_CTX, _slot_ctx
-    if mode not in _MODEL_SPECS:
+    global ACTIVE_MODE, MODEL_PATH, MODEL_ID, LLAMA_CTX, _slot_ctx, MODEL_MODES
+    specs = _all_model_specs()
+    MODEL_MODES = tuple(specs.keys())
+    if mode not in specs:
         mode = "fast"
     ACTIVE_MODE = mode
-    MODEL_PATH = _resolve_model_path(mode)
+    MODEL_PATH = specs[mode]["path"] if mode in specs else _resolve_model_path(mode)
     MODEL_ID = Path(MODEL_PATH).stem
     LLAMA_CTX = _ctx_for_mode(mode)
     _slot_ctx = 0
@@ -202,20 +332,34 @@ def active_mode() -> str:
     return ACTIVE_MODE
 
 
-MODEL_MODES = tuple(_MODEL_SPECS.keys())
+def model_modes() -> tuple[str, ...]:
+    global MODEL_MODES
+    MODEL_MODES = tuple(_all_model_specs().keys())
+    return MODEL_MODES
+
+
+def refresh_models() -> dict:
+    """Reload config.json and rescan model_root() for newly added/removed GGUF models."""
+    global CFG, MODEL_MODES, ACTIVE_MODE
+    CFG = _load_config()
+    specs = _all_model_specs()
+    MODEL_MODES = tuple(specs.keys())
+    if ACTIVE_MODE not in specs:
+        ACTIVE_MODE = "fast"
+    return model_modes_info()
 
 
 def mode_exists(mode: str) -> bool:
-    return mode in _MODEL_SPECS
+    return mode in _all_model_specs()
 
 
 def mode_label(mode: str) -> str:
-    spec = _MODEL_SPECS.get(mode)
+    spec = _all_model_specs().get(mode)
     return spec["label"] if spec else str(mode)
 
 
 def model_id_for_mode(mode: str) -> str:
-    if mode not in _MODEL_SPECS:
+    if not mode_exists(mode):
         return MODEL_ID
     stem = Path(_resolve_model_path(mode)).stem
     revision = _cfg("model_revisions", mode)
@@ -225,17 +369,23 @@ def model_id_for_mode(mode: str) -> str:
 def mode_missing_message(mode: str) -> str:
     if mode == "quality":
         return "高质量模型尚未下载：请在项目目录运行 yi model install quality（约 5.2GB），完成后再选择该模型"
-    return "标准模型文件缺失：请检查 config.json 的 models.fast 配置或重新放置 Hy-MT3-1.8B 模型文件"
+    if mode == "fast":
+        return "标准模型文件缺失：请检查 config.json 的 models.fast 配置或重新放置 Hy-MT3-1.8B 模型文件"
+    return f"模型 {mode} 文件缺失：请检查 config.json 的 models.{mode} 配置，或将 GGUF 放入 models/ 目录后刷新"
 
 
 def model_available(mode: str) -> bool:
-    return mode in _MODEL_SPECS and Path(_resolve_model_path(mode)).exists()
+    specs = _all_model_specs()
+    return mode in specs and Path(specs[mode]["path"]).exists()
 
 
 def model_modes_info() -> dict:
+    specs = _all_model_specs()
+    global MODEL_MODES
+    MODEL_MODES = tuple(specs.keys())
     modes = []
-    for mid, spec in _MODEL_SPECS.items():
-        path = _resolve_model_path(mid)
+    for mid, spec in specs.items():
+        path = spec["path"]
         p = Path(path)
         avail = p.exists()
         entry = {
@@ -247,15 +397,18 @@ def model_modes_info() -> dict:
             "available": avail,
             "size_gb": round(p.stat().st_size / 1e9, 2) if avail else None,
             "download_hint": None,
+            "custom": bool(spec.get("custom")),
+            "source": spec.get("source", "builtin"),
+            "description": spec.get("description", ""),
         }
-        if not avail:
+        if not avail and mid in _BUILTIN_SPECS:
             entry["download_hint"] = "yi model install quality" if mid == "quality" else "yi model install fast"
         modes.append(entry)
-    spec = _MODEL_SPECS[ACTIVE_MODE]
+    active_spec = specs.get(ACTIVE_MODE) or _BUILTIN_SPECS["fast"]
     return {
         "active": ACTIVE_MODE,
-        "active_label": spec["label"],
-        "active_short": spec["short"],
+        "active_label": active_spec["label"],
+        "active_short": active_spec["short"],
         "modes": modes,
     }
 
@@ -269,14 +422,18 @@ def startup_summary() -> str:
         dev = f"计算设备：CPU（DOC_TRANSLATOR_DEVICE=cpu；已检测到 {name}）"
     else:
         dev = "计算设备：CPU（未检测到可用 CUDA 设备，或 nvidia-smi 不可用）"
-    spec = _MODEL_SPECS[ACTIVE_MODE]
+    specs = _all_model_specs()
+    spec = specs.get(ACTIVE_MODE) or _BUILTIN_SPECS["fast"]
     q_ok = model_available("quality")
+    custom_n = sum(1 for s in specs.values() if s.get("custom"))
     lines = [
         dev,
         f"翻译模型：{spec['label']}（{MODEL_ID}，上下文 {LLAMA_CTX} / {LLAMA_PARALLEL} 槽 ≈ {LLAMA_CTX // max(1, LLAMA_PARALLEL)} 每槽）",
         f"并行：最多 {PARALLEL} 个文档同时翻译 · 每个文档 {IN_JOB} 路并发段落",
         "高质量模型 Hy-MT3 7B：" + ("已就绪（界面或 ./scripts/yi model set quality 切换）" if q_ok else "未下载（运行 ./scripts/yi model install quality 下载，约 5.2GB）"),
     ]
+    if custom_n:
+        lines.append(f"自定义 / 热插拔模型：已发现 {custom_n} 个本地 GGUF 模型")
     return "\n".join(lines)
 
 
@@ -971,10 +1128,11 @@ def stop_server() -> None:
 
 async def switch_mode(mode: str, timeout: float = 180.0) -> None:
     """Switch the active translation model tier (restarts llama-server with the new weights)."""
-    if mode not in _MODEL_SPECS:
+    specs = _all_model_specs()
+    if mode not in specs:
         raise ValueError(f"未知模型档位：{mode}")
-    if not model_available(mode):
-        raise RuntimeError(f"模型文件不存在：{_resolve_model_path(mode)}")
+    if not Path(specs[mode]["path"]).exists():
+        raise RuntimeError(f"模型文件不存在：{specs[mode]['path']}")
     async with _server_lock:
         if mode != ACTIVE_MODE:
             _stop_server_impl()
@@ -988,7 +1146,7 @@ def slot_ctx() -> int:
 
 def server_status() -> dict:
     usable, name = probe_gpu()
-    spec = _MODEL_SPECS[ACTIVE_MODE]
+    spec = _all_model_specs().get(ACTIVE_MODE) or _BUILTIN_SPECS["fast"]
     return {
         "url": LLAMA_URL,
         "model": MODEL_ID,
@@ -1050,6 +1208,70 @@ def _output_budget(text: str, system: str) -> int:
     return min(base, budget)
 
 
+class _ThinkFilter:
+    """Strip leading <think>...</think> or <thought>...</thought> blocks across streaming chunks."""
+
+    _OPEN_TAGS = (("<think>", "</think>"), ("<thought>", "</thought>"))
+
+    def __init__(self, enabled: bool = True) -> None:
+        self._state = "detect" if enabled else "pass"
+        self._buf = ""
+        self._close = ""
+
+    def feed(self, chunk: str) -> str:
+        if not chunk and not self._buf:
+            return ""
+        if self._state == "pass":
+            return chunk
+        self._buf += chunk
+        if self._state == "detect":
+            stripped = self._buf.lstrip()
+            if not stripped:
+                return ""
+            low = stripped.lower()
+            for open_tag, close_tag in self._OPEN_TAGS:
+                if low.startswith(open_tag):
+                    self._close = close_tag
+                    self._buf = stripped[len(open_tag):]
+                    self._state = "skip"
+                    return self.feed("")
+            if any(open_tag.startswith(low) for open_tag, _ in self._OPEN_TAGS):
+                return ""
+            out = self._buf
+            self._buf = ""
+            self._state = "pass"
+            return out
+        if self._state == "skip":
+            idx = self._buf.lower().find(self._close)
+            if idx == -1:
+                keep = len(self._close)
+                if len(self._buf) > keep:
+                    self._buf = self._buf[-keep:]
+                return ""
+            rest = self._buf[idx + len(self._close):]
+            self._buf = rest
+            self._state = "trim"
+            return self.feed("")
+        if self._state == "trim":
+            out = self._buf.lstrip()
+            if not out:
+                return ""
+            self._buf = ""
+            self._state = "pass"
+            return out
+        return ""
+
+    def flush(self) -> str:
+        if self._state == "detect":
+            out = self._buf
+            self._buf = ""
+            self._state = "pass"
+            return out
+        self._buf = ""
+        self._state = "pass"
+        return ""
+
+
 async def translate_stream(
     text: str,
     target: str,
@@ -1061,6 +1283,8 @@ async def translate_stream(
 ) -> str:
     """Stream one chunk through llama-server's OpenAI-compatible chat endpoint."""
     system = _system_prompt(target, terms, context)
+    strip_think = bool((_all_model_specs().get(ACTIVE_MODE) or {}).get("strip_think", True))
+    think_filter = _ThinkFilter(enabled=strip_think)
     payload = {
         "messages": [
             {"role": "system", "content": system},
@@ -1104,12 +1328,18 @@ async def translate_stream(
                     finish = str(fr)
                 delta = (ch.get("delta") or {}).get("content") or ""
                 if delta:
-                    full += delta
-                    await on_delta(delta)
+                    cleaned = think_filter.feed(delta)
+                    if cleaned:
+                        full += cleaned
+                        await on_delta(cleaned)
     except LLMError:
         raise
     except (httpx.TimeoutException, httpx.NetworkError, httpx.RemoteProtocolError, httpx.StreamError) as e:
         raise LLMTransientError(f"连接翻译服务失败：{type(e).__name__}: {e}") from e
+    tail = think_filter.flush()
+    if tail:
+        full += tail
+        await on_delta(tail)
     if finish == "length":
         raise LLMTruncatedError(full)
     if finish is None:

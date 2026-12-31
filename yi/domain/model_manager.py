@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 from yi.infra.downloads import download
@@ -40,7 +41,8 @@ def _write_model_setting(mode,path,revision=None):
 
 
 def import_model(path,mode='fast'):
-    if mode not in catalog(): raise ValueError('未知模型档位')
+    if mode not in catalog() and not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]{0,63}', str(mode or '')):
+        raise ValueError('未知或无效的模型 ID（仅支持字母、数字、点、下划线和短横线）')
     path=Path(path).expanduser().resolve()
     if not path.is_file() or path.suffix.lower()!='.gguf': raise ValueError('请选择 GGUF 模型文件')
     with path.open('rb') as f:

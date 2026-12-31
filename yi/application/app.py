@@ -186,8 +186,8 @@ async def get_model() -> dict:
 @app.post("/api/model")
 async def switch_model(body: ModelBody) -> dict:
     mode = (body.mode or "").strip()
-    if mode not in llm.MODEL_MODES:
-        raise HTTPException(status_code=400, detail=f"未知模型档位（可选 {' / '.join(llm.MODEL_MODES)}）")
+    if not llm.mode_exists(mode):
+        raise HTTPException(status_code=400, detail=f"未知模型档位（可选 {' / '.join(llm.model_modes())}）")
     if mode != llm.active_mode():
         try:
             await manager.switch_global_mode(mode)
@@ -205,12 +205,12 @@ _model_installs = {}
 
 async def _reload_models():
     async with manager._model_lock:
+        old_path = llm.MODEL_PATH
+        old_revision = llm._cfg("model_revisions", llm.active_mode())
+        llm.refresh_models()
         if manager.active_count() or manager.runtime.backend._flights:
             return False
         async with manager.runtime._ready_lock:
-            old_path = llm.MODEL_PATH
-            old_revision = llm._cfg("model_revisions", llm.active_mode())
-            llm.CFG = llm._load_config()
             new_path = llm._resolve_model_path(llm.active_mode())
             if new_path != old_path or llm._cfg("model_revisions", llm.active_mode()) != old_revision:
                 await asyncio.to_thread(llm.stop_server)
@@ -231,7 +231,8 @@ async def model_setup():
 
 @app.post("/api/models/reload")
 async def reload_models():
-    return {"applied": await _reload_models()}
+    applied = await _reload_models()
+    return {"applied": applied, "models": llm.model_modes_info()}
 
 
 @app.post("/api/models/{mode}/install")

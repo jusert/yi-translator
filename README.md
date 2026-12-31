@@ -2,7 +2,12 @@
   <img src="static/brand/yi-mark.svg" width="52" height="52" alt="译阅 Yi Translator">
   <h1>译阅 · Yi Translator</h1>
   <p>快速、方便、较高性能的纯本地离线 PDF 文献阅读与流式翻译工具</p>
-  <p><code>MIT License</code> · <code>Python 3.12</code> · <code>llama.cpp</code> · <code>PDF + OCR</code></p>
+  <p>
+    <a href="https://github.com/jusert/yi-translator/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
+    <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.12-3776AB.svg" alt="Python 3.12"></a>
+    <a href="https://github.com/ggml-org/llama.cpp"><img src="https://img.shields.io/badge/llama.cpp-Local%20GGUF-19C76B.svg" alt="llama.cpp"></a>
+    <a href="#核心理念"><img src="https://img.shields.io/badge/PDF%20%2B%20OCR-Offline-244B35.svg" alt="PDF + OCR"></a>
+  </p>
 </div>
 
 ---
@@ -115,6 +120,45 @@ Windows 发行目标为 `Yi-Setup-0.2.0-windows-x64.exe`（关闭窗口保留托
 | `model_dir` | 数据目录 `models/` | 模型存储根目录 |
 
 常用环境变量：`DOC_TRANSLATOR_DATA_DIR`、`YI_MODEL_DIR`、`YI_MODEL_MIRROR`（`modelscope` / `hf-mirror` / `huggingface` / `auto`）、`YI_ENGINE_MIRRORS`、`LLAMA_BIN`、`LLAMA_URL`、`YI_WARM=0`
+
+---
+
+## 自定义模型与热插拔（兼容任意 GGUF）
+
+默认内置并推荐两档本地翻译模型：**`fast`（Hy-MT3 1.8B，速度快、显存占用低）** 与 **`quality`（Hy-MT3 7B，译文质量更高）**。由于底层通过 `llama-server` 的 OpenAI 兼容 `/v1/chat/completions` 接口推理，**任意兼容 `llama.cpp`、带 Chat Template 且能遵循翻译指令的 GGUF 对话模型**均可热插拔接入：
+
+- **方式一：直接放入 `models/` 目录（热插拔）**  
+  将新的 `.gguf` 文件放入 `models/`（或 `model_dir` 指定的目录），点击首页「刷新模型」、`/setup` 页「重新扫描」，或运行：
+  ```bash
+  ./scripts/yi model reload
+  ```
+  服务会即时重新扫描并出现在模型下拉框中，无需修改代码或重启 Web 服务（实际切换模型时会在空闲状态自动重启 `llama-server` 加载新权重）
+
+- **方式二：在 `config.json` 中显式注册或通过 CLI 导入**  
+  ```json
+  {
+    "model_dir": "models",
+    "models": {
+      "fast": "translation/hy-mt3-1.8b/Hy-MT3-1.8B-Q8_0.gguf",
+      "quality": "translation/hy-mt3-7b/Hy-MT3-7B-Q4_K_M.gguf",
+      "qwen-custom": {
+        "path": "custom/Qwen2.5-7B-Instruct-Q4_K_M.gguf",
+        "label": "自定义 · Qwen2.5 7B",
+        "max_ctx": 8192,
+        "strip_think": true
+      }
+    }
+  }
+  ```
+  也可用 CLI 直接注册自定义模型 ID：
+  ```bash
+  ./scripts/yi model import ./models/custom/my-model.gguf --mode my-model
+  ```
+
+- **思考型模型输出过滤**：默认开启 `strip_think: true`，会在流式输出阶段自动剥离前导 `<think>...</think>` 与 `<thought>...</thought>` 推理片段，方便接入 Qwen3、DeepSeek-R1-Distill 等通用或推理模型
+
+> [!NOTE]
+> **第三方模型下载与版权说明**：本仓库仅提供工具源码，**不包含、不分发任何模型权重**。除默认 `Hy-MT3 1.8B` / `Hy-MT3 7B` 外，你也可以自行从 ModelScope、HuggingFace 等官方或开源社区渠道下载其他兼容 `llama.cpp` 的 GGUF 模型（如 Qwen2.5 / Qwen3、Gemma、Llama-3、Mistral 等）在本地使用，并请遵守对应模型的开源许可协议与使用条款
 
 ---
 

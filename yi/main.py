@@ -66,8 +66,10 @@ def main(argv=None):
         import argparse,json
         from yi.domain.model_manager import install_model,import_model
         parser=argparse.ArgumentParser(prog='yi model '+argv[1]);parser.add_argument('value')
+        if argv[1]=='import':
+            parser.add_argument('--mode',default='fast',help='注册的模型 ID（默认 fast，也可指定自定义名称）')
         args=parser.parse_args(argv[2:])
-        result=install_model(args.value) if argv[1]=='install' else import_model(args.value)
+        result=install_model(args.value) if argv[1]=='install' else import_model(args.value,mode=args.mode)
         try:
             from yi.application.desktop import instance_info,request_json
             instance=instance_info()

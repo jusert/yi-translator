@@ -864,7 +864,13 @@ def cmd_model(args) -> int:
         data = api_json("POST", "/api/model", {"mode": args.mode}, timeout=240.0)
         emit(data, f"已切换为 {data.get('active_label')}（对之后翻译的段落生效）")
         return 0
-    die(f"未知子命令：{sub}（可选 show / set）")
+    if sub == "reload":
+        data = api_json("POST", "/api/models/reload", {}, timeout=60.0)
+        models = (data.get("models") or {}).get("modes") or []
+        avail = sum(1 for m in models if m.get("available"))
+        emit(data, f"已重新扫描本地模型：共发现 {len(models)} 个条目，可用 {avail} 个")
+        return 0
+    die(f"未知子命令：{sub}（可选 show / set / reload）")
     return 1
 
 
@@ -904,8 +910,8 @@ def build_parser() -> argparse.ArgumentParser:
     sp = sub.add_parser("upload", help="上传 PDF（先后台解析；可加 --model 直接确认并开始翻译）", parents=[common])
     sp.add_argument("file", help="PDF 文件路径（也支持目录批量上传）")
     sp.add_argument("--to", default="zh", help="目标语言（zh/en/ja/ko/de/fr），默认 zh")
-    sp.add_argument("--model", choices=["fast", "quality"], default=None,
-                    help="翻译模型（fast=标准 1.8B，quality=高质量 7B）；不给则解析后等待 yi translate 确认")
+    sp.add_argument("--model", default=None,
+                    help="翻译模型（fast / quality / 自定义模型 ID）；不给则解析后等待 yi translate 确认")
     sp.add_argument("--wait", action="store_true",
                     help="等待：不给 --model 时等到解析完成；给了 --model 时等到翻译结束")
     sp.add_argument("--timeout", type=float, default=None, help="配合 --wait，最长等待秒数")
@@ -914,8 +920,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     sp = sub.add_parser("translate", help="确认解析完成的任务：选择模型并开始翻译", parents=[common])
     sp.add_argument("job_id")
-    sp.add_argument("--model", choices=["fast", "quality"], default=None,
-                    help="翻译模型（fast=标准 1.8B，quality=高质量 7B）；默认沿用任务当前模型")
+    sp.add_argument("--model", default=None,
+                    help="翻译模型（fast / quality / 自定义模型 ID）；默认沿用任务当前模型")
     sp.add_argument("--wait", action="store_true", help="等待翻译结束并跟随进度")
     sp.add_argument("--timeout", type=float, default=None, help="配合 --wait，最长等待秒数")
     sp.add_argument("--quiet", action="store_true", help="不打印进度")
@@ -923,8 +929,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     sp = sub.add_parser("retranslate", help="重新翻译整篇文档（可换模型，覆盖现有译文）", parents=[common])
     sp.add_argument("job_id")
-    sp.add_argument("--model", choices=["fast", "quality"], default=None,
-                    help="重新翻译使用的模型；默认沿用任务当前模型")
+    sp.add_argument("--model", default=None,
+                    help="重新翻译使用的模型（fast / quality / 自定义模型 ID）；默认沿用任务当前模型")
     sp.add_argument("--yes", "-y", action="store_true", help="跳过确认（非交互环境必须加）")
     sp.add_argument("--wait", action="store_true", help="等待翻译结束并跟随进度")
     sp.add_argument("--timeout", type=float, default=None, help="配合 --wait，最长等待秒数")
@@ -1005,13 +1011,15 @@ def build_parser() -> argparse.ArgumentParser:
     c3.set_defaults(func=cmd_cache, csub="clear")
     sp.set_defaults(func=cmd_cache, csub=None)
 
-    sp = sub.add_parser("model", help="模型档位：show / set fast|quality", parents=[common])
+    sp = sub.add_parser("model", help="模型档位：show / set <id> / reload", parents=[common])
     msub = sp.add_subparsers(dest="msub")
     m1 = msub.add_parser("show", help="查看可用模型档位", parents=[common])
     m1.set_defaults(func=cmd_model, msub="show")
     m2 = msub.add_parser("set", help="切换档位（会重启本地翻译服务）", parents=[common])
-    m2.add_argument("mode", choices=["fast", "quality"])
+    m2.add_argument("mode", help="模型 ID（fast / quality / 自定义模型 ID）")
     m2.set_defaults(func=cmd_model, msub="set")
+    m3 = msub.add_parser("reload", help="重新扫描 models/ 目录与 config.json 中的模型", parents=[common])
+    m3.set_defaults(func=cmd_model, msub="reload")
     sp.set_defaults(func=cmd_model, msub=None)
 
     sp = sub.add_parser("layout", help="为旧任务补齐段落定位坐标（原文↔译文映射）", parents=[common])
